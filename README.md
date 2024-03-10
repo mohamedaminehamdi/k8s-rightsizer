@@ -1,0 +1,32 @@
+# k8s-rightsizer
+
+A small CLI that reads real container usage from Prometheus, recommends Kubernetes
+CPU/memory **requests and limits** per workload, and estimates what the change saves
+(or costs) per month.
+
+```
+$ k8s-rightsizer --prometheus-url http://localhost:9090
+```
+
+## Why
+
+Requests are what the scheduler reserves and what you pay for in node capacity, but they
+are usually set once, by guesswork, and never revisited. The data to fix them already
+sits in Prometheus (cAdvisor + kube-state-metrics). `k8s-rightsizer` turns that data into
+concrete, reviewable numbers and `kubectl` patches, with no in-cluster controller, no
+webhook and no write access to the cluster.
+
+## How recommendations are computed
+
+**1. Collect** (instant queries against `/api/v1/query`, evaluated at the same timestamp):
+
+| Signal | PromQL (per `namespace, pod, container`) |
+| --- | --- |
+| CPU p95 | `quantile_over_time(0.95, max by (...) (rate(container_cpu_usage_seconds_total[5m]))[7d:5m])` |
+| Memory peak | `max by (...) (max_over_time(container_memory_working_set_bytes[7d]))` |
+| History length | `min_over_time(timestamp(container_memory_working_set_bytes)[7d:5m])` |
+| Running pods | `container_memory_working_set_bytes` (instant) |
+| Current settings | `kube_pod_container_resource_requests` / `_limits` (instant) |
+| Ownership | `kube_pod_owner`, `kube_replicaset_owner` (over the window) |
+| `--selector` | `kube_pod_labels` (over the window) |
+
