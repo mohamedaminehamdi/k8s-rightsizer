@@ -30,3 +30,28 @@ webhook and no write access to the cluster.
 | Ownership | `kube_pod_owner`, `kube_replicaset_owner` (over the window) |
 | `--selector` | `kube_pod_labels` (over the window) |
 
+cAdvisor series for the pause container (`container="POD"`) and pod-level cgroups
+(`container=""`) are excluded.
+
+**2. Aggregate.** Pods are mapped to their workload through owner references
+(Pod → ReplicaSet → Deployment, or directly to a StatefulSet/DaemonSet/Job; pods without
+a controller are reported as kind `Pod`). Per workload and container:
+
+- CPU p95 = the highest per-pod p95 (requests are per pod, so size for the busiest one)
+- memory peak = the highest per-pod max working set
+- replicas = pods reporting right now
+- current requests/limits = the highest value across running pods
+
+**3. Recommend** (every knob is a flag):
+
+| Setting | Default rule |
+| --- | --- |
+| CPU request | `p95 × 1.15`, rounded **up** to 5m, at least `10m` |
+| Memory request | `max × 1.2`, rounded **up** to 1Mi, at least `32Mi` |
+| Memory limit | `= memory request` (`--memory-limit-ratio`) |
+| CPU limit | none (`--cpu-limit-ratio` to set one); an existing CPU limit is removed in the patch |
+
+Containers are **skipped, with the reason printed**, when there are no CPU or memory
+samples, when no pod is running, or when the oldest sample is younger than
+`--min-hours` (default 24h).
+
