@@ -55,3 +55,29 @@ Containers are **skipped, with the reason printed**, when there are no CPU or me
 samples, when no pod is running, or when the oldest sample is younger than
 `--min-hours` (default 24h).
 
+**4. Estimate cost.** Only requests are priced, because requests are what reserve node
+capacity:
+
+```
+monthly cost = (vCPU × $/vCPU-hour + GiB × $/GiB-hour) × 730 h × replicas
+savings      = cost(current requests) − cost(recommended requests)
+```
+
+The defaults, `$0.031611` per vCPU-hour and `$0.004237` per GiB-hour, approximate the
+per-unit split of AWS m5 on-demand pricing in us-east-1. Pass `--cpu-price` /
+`--memory-price` with your own blended rates. Containers without requests count as zero
+today, so giving them requests shows up as a (negative) cost.
+
+## Quickstart
+
+Requirements: Python 3.12+, and a Prometheus that scrapes the kubelet's cAdvisor
+endpoint and kube-state-metrics v2 (the kube-prometheus-stack does both).
+
+```bash
+# Install the CLI from a checkout
+uv tool install .            # or: pipx install .
+
+# Point it at Prometheus (here via a port-forward)
+kubectl -n monitoring port-forward svc/prometheus-operated 9090 &
+k8s-rightsizer --namespace shop
+
