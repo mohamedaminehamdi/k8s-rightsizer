@@ -81,3 +81,34 @@ uv tool install .            # or: pipx install .
 kubectl -n monitoring port-forward svc/prometheus-operated 9090 &
 k8s-rightsizer --namespace shop
 
+# Machine-readable report, or patches to review and apply
+k8s-rightsizer -n shop -o json > report.json
+k8s-rightsizer -n shop -o patch --min-savings 5 > patches.yaml
+```
+
+Behind an authenticating proxy, export `PROMETHEUS_TOKEN`; it is sent as
+`Authorization: Bearer <token>` and is deliberately not accepted as a flag, so it stays
+out of shell history and process listings.
+
+## CLI reference
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--prometheus-url` | `http://localhost:9090` | Prometheus base URL; env `PROMETHEUS_URL`. Path prefixes such as `https://example.com/prometheus` work. |
+| `--tls-verify / --no-tls-verify` | verify | Verify the Prometheus TLS certificate. |
+| `-n, --namespace` | all | Only this namespace; repeatable. |
+| `-l, --selector` | none | Pod label selector, e.g. `app=web,tier!=cache` (`=`, `==`, `!=`). |
+| `--window` | `7d` | Lookback window: `<n>` followed by `s`, `m`, `h`, `d` or `w`. |
+| `--min-hours` | `24` | Skip containers with less history than this. |
+| `--min-savings` | none | Only show workloads saving at least this many USD/month. |
+| `--cpu-headroom` | `1.15` | CPU request = p95 × this. |
+| `--memory-headroom` | `1.2` | Memory request = max × this. |
+| `--cpu-min` | `10m` | Floor for CPU requests (Kubernetes quantity). |
+| `--memory-min` | `32Mi` | Floor for memory requests (Kubernetes quantity). |
+| `--cpu-limit-ratio` | `0` | CPU limit = request × this; `0` means no CPU limit. |
+| `--memory-limit-ratio` | `1.0` | Memory limit = request × this; `0` means no memory limit. |
+| `--cpu-price` | `0.031611` | USD per vCPU-hour. |
+| `--memory-price` | `0.004237` | USD per GiB-hour. |
+| `-o, --output` | `table` | `table`, `json` or `patch`. |
+| `--version`, `-h/--help` | | |
+
