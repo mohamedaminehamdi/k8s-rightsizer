@@ -112,3 +112,30 @@ out of shell history and process listings.
 | `-o, --output` | `table` | `table`, `json` or `patch`. |
 | `--version`, `-h/--help` | | |
 
+Exit codes: `0` success, `1` Prometheus unreachable / query failed / required metrics
+missing, `2` invalid arguments.
+
+## Example output
+
+Run against a Prometheus holding three days of usage for five workloads:
+
+```
+                     Rightsizing over 7d: CPU p95 × 1.15, memory max × 1.2
+
+  Workload                  Container   Pods   CPU p95   CPU request    Mem max   Mem request       Mem limit        Savings/mo
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  shop/deploy/api           api            3      403m   1000m → 465m     690Mi   2048Mi → 828Mi    2048Mi → 828Mi       $48.09
+
+  shop/deploy/web           app            2      104m   500m → 120m      205Mi   512Mi → 246Mi     1024Mi → 246Mi       $18.49
+                            proxy          2        4m   - → 10m           12Mi   - → 32Mi          - → 32Mi
+
+  billing/deploy/invoicer   invoicer       2       48m   250m → 55m       300Mi   512Mi → 360Mi     512Mi → 360Mi         $9.92
+
+  shop/sts/postgres         postgres       1      917m   250m → 1055m    3100Mi   2048Mi → 3720Mi   - → 3720Mi          -$23.63
+
+  Total                                                                                                                  $52.87
+
+Skipped 1 container(s):
+  billing/deploy/exporter (exporter): only 6.0h of usage data (need 24h)
+```
+
