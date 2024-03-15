@@ -139,3 +139,29 @@ Skipped 1 container(s):
   billing/deploy/exporter (exporter): only 6.0h of usage data (need 24h)
 ```
 
+`postgres` is under-provisioned, so its recommendation costs money; that is the point
+of showing negative savings rather than hiding them.
+
+`-o patch` prints one strategic-merge patch per Deployment/StatefulSet/DaemonSet:
+
+```yaml
+# billing/invoicer: $9.92/month
+# kubectl -n billing patch deployment invoicer --type=strategic --patch-file=<this document>
+spec:
+  template:
+    spec:
+      containers:
+      - name: invoicer
+        resources:
+          requests:
+            cpu: 55m
+            memory: 360Mi
+          limits:
+            cpu: null
+            memory: 360Mi
+```
+
+`cpu: null` deletes the existing CPU limit. Save a document to a file and apply it with
+the command in its header, or preview it with
+`kubectl patch --local -f deploy.yaml --type=strategic --patch-file=patch.yaml -o yaml`.
+
