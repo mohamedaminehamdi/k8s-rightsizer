@@ -165,3 +165,31 @@ spec:
 the command in its header, or preview it with
 `kubectl patch --local -f deploy.yaml --type=strategic --patch-file=patch.yaml -o yaml`.
 
+`-o json` returns the same data with raw numbers (`cpu_p95_cores`, `memory_max_bytes`,
+`*_millicores`, `*_bytes`), the policy and pricing used, per-container and per-workload
+`monthly_savings_usd`, and a `skipped` list with reasons.
+
+## Running in the cluster
+
+The `Dockerfile` builds a slim, non-root image whose default command prints the JSON
+report. [`deploy/cronjob.yaml`](deploy/cronjob.yaml) runs it weekly; the pod needs no
+service account token because it only talks to Prometheus.
+
+```bash
+docker build -t registry.example.com/platform/k8s-rightsizer:0.1.0 .
+kubectl apply -f deploy/cronjob.yaml
+```
+
+## Development
+
+```bash
+make install   # uv sync (runtime + dev dependencies, from uv.lock)
+make check     # ruff check, ruff format --check, pytest
+make format    # apply ruff fixes and formatting
+make image     # docker build
+```
+
+The tests use [respx](https://lundberg.github.io/respx/) to stand in for Prometheus,
+covering query construction, aggregation, rounding and floors, the savings maths,
+every output format and the error paths. No cluster is needed.
+
