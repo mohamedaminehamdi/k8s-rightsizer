@@ -193,3 +193,29 @@ The tests use [respx](https://lundberg.github.io/respx/) to stand in for Prometh
 covering query construction, aggregation, rounding and floors, the savings maths,
 every output format and the error paths. No cluster is needed.
 
+## Limitations
+
+- **Point-in-time sizing.** p95 and max over a window are not a forecast. Run it over a
+  window that includes your busy periods (month-end, batch nights) and re-run regularly.
+- **Memory max is a single sample.** One spike sets the request; that is deliberate for
+  OOM safety but can be conservative.
+- **No HPA/VPA awareness.** For workloads scaled by an HPA on CPU utilisation, lowering
+  requests changes the scaling target. Review those by hand.
+- **Equality selectors only**, and kube-state-metrics v2 exports pod labels only when
+  they are listed in its `--metric-labels-allowlist`.
+- **Jobs are reported per Job**, not rolled up to their CronJob, and are not patchable.
+- **Init containers and ephemeral storage** are not considered.
+- `rate(...[5m])` assumes a cAdvisor scrape interval of 2.5 minutes or less.
+- The cost model prices requests at flat per-unit rates. It ignores bin-packing, spot or
+  committed-use discounts, and node overhead.
+
+## Roadmap
+
+- Roll Jobs up to their CronJob and recognise Argo Rollouts.
+- Optional HPA-aware mode that keeps the utilisation target stable.
+- `--output-dir` that writes one patch file per workload.
+- Use a range-query fallback for Prometheus-compatible backends that limit subqueries.
+
+## License
+
+[MIT](LICENSE)
