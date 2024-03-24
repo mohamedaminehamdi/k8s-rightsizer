@@ -1,0 +1,23 @@
+[project]
+name = "k8s-rightsizer"
+version = "0.1.0"
+description = "Recommend Kubernetes CPU/memory requests and limits from Prometheus usage data, with a savings estimate."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Mohamed Amine Hamdi" }]
+requires-python = ">=3.12"
+keywords = ["kubernetes", "prometheus", "rightsizing", "finops", "resources"]
+classifiers = [
+    "Environment :: Console",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Systems Administration",
+]
+dependencies = [
+    "click>=8.1.8,<8.2",
+    "httpx>=0.28.1,<0.29",
+    "pyyaml>=6.0.2,<7",
+    "rich>=13.9.4,<14",
+]
+
