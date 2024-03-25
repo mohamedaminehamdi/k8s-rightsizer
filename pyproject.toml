@@ -21,3 +21,17 @@ dependencies = [
     "rich>=13.9.4,<14",
 ]
 
+[project.scripts]
+k8s-rightsizer = "k8s_rightsizer.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest==8.3.4",
+    "respx==0.22.0",
+    "ruff==0.8.4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
