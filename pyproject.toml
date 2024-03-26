@@ -35,3 +35,18 @@ dev = [
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.uv]
+# Resolve the lockfile against packages published by the end of 2024.
+exclude-newer = "2024-12-31T00:00:00Z"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+allowed-confusables = ["×"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
