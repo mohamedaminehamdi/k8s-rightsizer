@@ -33,3 +33,9 @@ jobs:
       - name: CLI smoke test
         run: uv run k8s-rightsizer --help
 
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t k8s-rightsizer:ci .
+      - run: docker run --rm k8s-rightsizer:ci --version
