@@ -178,3 +178,21 @@ def main(
             f"{min_hours:g}h is longer than the {window} window", param_hint="--min-hours"
         )
 
+    policy = Policy(
+        cpu_headroom=cpu_headroom,
+        memory_headroom=memory_headroom,
+        cpu_min=cpu_min,
+        memory_min=memory_min,
+        cpu_limit_ratio=cpu_limit_ratio,
+        memory_limit_ratio=memory_limit_ratio,
+        min_hours=min_hours,
+    )
+    now = time.time()
+    prom = Prometheus(prometheus_url, token=os.environ.get("PROMETHEUS_TOKEN"), verify=tls_verify)
+    try:
+        usages = collect(prom, window, now, namespaces, selector)
+    except PrometheusError as exc:
+        raise click.ClickException(str(exc)) from None
+    finally:
+        prom.close()
+
