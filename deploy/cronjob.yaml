@@ -1,0 +1,54 @@
+# Weekly rightsizing report written to the job log as JSON. Read it with:
+#   kubectl -n monitoring logs job/<job-name> | jq '.workloads[] | {namespace, name, monthly_savings_usd}'
+#
+# If Prometheus sits behind an authenticating proxy, provide a bearer token:
+#   kubectl -n monitoring create secret generic k8s-rightsizer --from-literal=PROMETHEUS_TOKEN=<token>
+# The tool only talks to Prometheus, so the pod needs no Kubernetes API access.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: k8s-rightsizer
+  namespace: monitoring
+spec:
+  schedule: "0 6 * * 1"  # Mondays 06:00
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 4
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: k8s-rightsizer
+              image: registry.example.com/platform/k8s-rightsizer:0.1.0
+              args: ["--output", "json", "--window", "14d", "--min-savings", "1"]
+              env:
+                - name: PROMETHEUS_URL
+                  value: http://prometheus-operated.monitoring.svc:9090
+                - name: PROMETHEUS_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: k8s-rightsizer
+                      key: PROMETHEUS_TOKEN
+                      optional: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 96Mi
+                limits:
+                  memory: 96Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
