@@ -196,3 +196,19 @@ def main(
     finally:
         prom.close()
 
+    report = build_report(
+        usages,
+        window=window,
+        now=now,
+        policy=policy,
+        pricing=Pricing(cpu_hour=cpu_price, memory_hour=memory_price),
+        min_savings=min_savings,
+    )
+    if output == "json":
+        click.echo(to_json(report))
+    elif output == "patch":
+        click.echo(to_patches(report), nl=False)
+        if report.skipped:
+            click.echo(f"# skipped {len(report.skipped)} container(s); see -o table", err=True)
+    else:
+        render_table(report, Console())
