@@ -25,3 +25,29 @@ class MissingMetricsError(PrometheusError):
 class ContainerUsage:
     """Usage and current resources of one container across all pods of a workload."""
 
+    namespace: str
+    kind: str  # Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, Pod, ...
+    workload: str
+    container: str
+    cpu_p95: float | None = None  # cores, max over pods of the per-pod p95
+    memory_max: float | None = None  # bytes, max over pods
+    first_seen: float | None = None  # unix time of the oldest memory sample
+    live_pods: set[str] = field(default_factory=set)  # pods reporting right now
+    # Current settings (max across live pods): cores / bytes, None if unset.
+    cpu_request: float | None = None
+    cpu_limit: float | None = None
+    memory_request: float | None = None
+    memory_limit: float | None = None
+
+    @property
+    def replicas(self) -> int:
+        return len(self.live_pods)
+
+
+def parse_duration(value: str) -> int:
+    """Seconds in a single-unit Prometheus duration such as 30m, 12h, 7d or 2w."""
+    m = _DURATION.match(value)
+    if not m:
+        raise ValueError(f"invalid duration {value!r} (expected e.g. 12h, 7d, 2w)")
+    return int(m[1]) * _SECONDS[m[2]]
+
