@@ -51,3 +51,27 @@ def parse_duration(value: str) -> int:
         raise ValueError(f"invalid duration {value!r} (expected e.g. 12h, 7d, 2w)")
     return int(m[1]) * _SECONDS[m[2]]
 
+
+def validate_namespace(name: str) -> str:
+    # Validating (rather than regex-escaping) keeps the PromQL string literal trivially safe.
+    if not _NAMESPACE.match(name) or len(name) > 63:
+        raise ValueError(f"invalid namespace name {name!r}")
+    return name
+
+
+def selector_matchers(selector: str) -> list[str]:
+    """Translate an equality-based label selector into kube_pod_labels matchers.
+
+    kube-state-metrics exposes pod label `app.kubernetes.io/name` as
+    `label_app_kubernetes_io_name`; set-based selectors (`in`, `notin`) are not supported.
+    """
+    matchers = []
+    for term in filter(None, (t.strip() for t in selector.split(","))):
+        m = _SELECTOR_TERM.match(term)
+        if not m:
+            raise ValueError(f"unsupported selector term {term!r} (use key=value or key!=value)")
+        key, op, value = m.groups()
+        label = "label_" + re.sub(r"[^A-Za-z0-9_]", "_", key)
+        matchers.append(f'{label}{"!=" if op == "!=" else "="}"{value}"')
+    return matchers
+
