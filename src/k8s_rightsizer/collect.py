@@ -75,3 +75,49 @@ def selector_matchers(selector: str) -> list[str]:
         matchers.append(f'{label}{"!=" if op == "!=" else "="}"{value}"')
     return matchers
 
+
+def build_queries(
+    window: str, namespaces: Sequence[str] = (), selector: Sequence[str] = ()
+) -> dict[str, str]:
+    """All instant queries needed for one run, keyed by name."""
+    scope = [f'namespace=~"{"|".join(namespaces)}"'] if namespaces else []
+
+    def sel(*matchers: str) -> str:
+        return "{" + ", ".join([*matchers, *scope]) + "}"
+
+    by = "namespace, pod, container"
+    cadvisor = sel('container!=""', 'container!="POD"')
+    resources = sel('resource=~"cpu|memory"')
+    controller = sel('owner_is_controller="true"')
+    queries = {
+        # `max by` collapses duplicate cAdvisor series (restarts, double scrapes) per container.
+        "cpu_p95": (
+            f"quantile_over_time(0.95, max by ({by}) "
+            f"(rate(container_cpu_usage_seconds_total{cadvisor}[{RATE_WINDOW}]))[{window}:{STEP}])"
+        ),
+        "memory_max": (
+            f"max by ({by}) (max_over_time(container_memory_working_set_bytes{cadvisor}[{window}]))"
+        ),
+        "first_seen": (
+            f"min by ({by}) (min_over_time("
+            f"timestamp(container_memory_working_set_bytes{cadvisor})[{window}:{STEP}]))"
+        ),
+        # Instant, like the requests/limits queries, so replicas and current settings agree.
+        "live": f"max by ({by}) (container_memory_working_set_bytes{cadvisor})",
+        "requests": f"max by ({by}, resource) (kube_pod_container_resource_requests{resources})",
+        "limits": f"max by ({by}, resource) (kube_pod_container_resource_limits{resources})",
+        "pod_owners": (
+            "max by (namespace, pod, owner_kind, owner_name) "
+            f"(max_over_time(kube_pod_owner{controller}[{window}]))"
+        ),
+        "replicaset_owners": (
+            "max by (namespace, replicaset, owner_kind, owner_name) "
+            f"(max_over_time(kube_replicaset_owner{sel()}[{window}]))"
+        ),
+    }
+    if selector:
+        queries["pod_labels"] = (
+            f"max by (namespace, pod) (max_over_time(kube_pod_labels{sel(*selector)}[{window}]))"
+        )
+    return queries
+
