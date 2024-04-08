@@ -121,3 +121,37 @@ def build_queries(
         )
     return queries
 
+
+def collect(
+    prom: Prometheus,
+    window: str,
+    now: float,
+    namespaces: Sequence[str] = (),
+    selector: Sequence[str] = (),
+) -> list[ContainerUsage]:
+    """Query Prometheus and aggregate results per namespace/workload/container."""
+    results = {
+        name: prom.query(q, now) for name, q in build_queries(window, namespaces, selector).items()
+    }
+
+    where = f" in namespace(s) {', '.join(namespaces)}" if namespaces else ""
+    if not results["cpu_p95"] and not results["memory_max"]:
+        raise MissingMetricsError(
+            "no container usage metrics (container_cpu_usage_seconds_total, "
+            f"container_memory_working_set_bytes) found{where} over the last {window}; "
+            "is the kubelet cAdvisor endpoint being scraped?"
+        )
+    if not results["pod_owners"]:
+        raise MissingMetricsError(
+            f"kube_pod_owner not found{where}; kube-state-metrics is required "
+            "to map pods to their workloads"
+        )
+    allowed = None
+    if selector:
+        allowed = {(lb["namespace"], lb["pod"]) for lb, _ in results["pod_labels"]}
+        if not allowed:
+            raise MissingMetricsError(
+                f"no pods match selector {', '.join(selector)}{where}; kube-state-metrics "
+                "only exports pod labels listed in its --metric-labels-allowlist"
+            )
+
