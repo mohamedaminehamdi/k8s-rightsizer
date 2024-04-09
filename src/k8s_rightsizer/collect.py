@@ -155,3 +155,26 @@ def collect(
                 "only exports pod labels listed in its --metric-labels-allowlist"
             )
 
+    pod_owner = {
+        (lb["namespace"], lb["pod"]): (lb["owner_kind"], lb["owner_name"])
+        for lb, _ in results["pod_owners"]
+    }
+    rs_owner = {
+        (lb["namespace"], lb["replicaset"]): (lb["owner_kind"], lb["owner_name"])
+        for lb, _ in results["replicaset_owners"]
+        if lb.get("owner_kind", "<none>") != "<none>"
+    }
+    usage: dict[tuple[str, str, str, str], ContainerUsage] = {}
+
+    def entry(labels: dict[str, str]) -> ContainerUsage | None:
+        ns, pod, container = labels.get("namespace"), labels.get("pod"), labels.get("container")
+        if not (ns and pod and container) or (allowed is not None and (ns, pod) not in allowed):
+            return None
+        kind, name = pod_owner.get((ns, pod), ("Pod", pod))
+        if kind == "ReplicaSet":  # Deployment -> ReplicaSet -> Pod
+            kind, name = rs_owner.get((ns, name), (kind, name))
+        key = (ns, kind, name, container)
+        if key not in usage:
+            usage[key] = ContainerUsage(ns, kind, name, container)
+        return usage[key]
+
