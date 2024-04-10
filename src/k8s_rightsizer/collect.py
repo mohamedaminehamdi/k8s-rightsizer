@@ -178,3 +178,20 @@ def collect(
             usage[key] = ContainerUsage(ns, kind, name, container)
         return usage[key]
 
+    def merge(u: ContainerUsage, attr: str, value: float, pick: Callable[..., float]) -> None:
+        old = getattr(u, attr)
+        setattr(u, attr, value if old is None else pick(old, value))
+
+    for name, pick in (("cpu_p95", max), ("memory_max", max), ("first_seen", min)):
+        for labels, value in results[name]:
+            if u := entry(labels):
+                merge(u, name, value, pick)
+    for name, suffix in (("requests", "request"), ("limits", "limit")):
+        for labels, value in results[name]:
+            if labels.get("resource") in ("cpu", "memory") and (u := entry(labels)):
+                merge(u, f"{labels['resource']}_{suffix}", value, max)
+    for labels, _ in results["live"]:
+        if u := entry(labels):
+            u.live_pods.add(labels["pod"])
+
+    return [usage[k] for k in sorted(usage)]
