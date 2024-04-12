@@ -56,3 +56,19 @@ def render_table(report: Report, console: Console) -> None:
     table.add_column("Mem limit")
     table.add_column("Savings/mo", justify="right", footer=_styled(report.monthly_savings))
 
+    for w in report.workloads:
+        for i, r in enumerate(w.containers):
+            first, cur, rec = i == 0, r.current, r.recommended
+            table.add_row(
+                workload_ref(w.namespace, w.kind, w.name) if first else "",
+                r.usage.container,
+                str(r.usage.replicas),
+                fmt_cpu(r.usage.cpu_p95 * 1000),
+                _change(fmt_cpu, cur.cpu_request, rec.cpu_request),
+                fmt_memory(r.usage.memory_max),
+                _change(fmt_memory, cur.memory_request, rec.memory_request),
+                _change(fmt_memory, cur.memory_limit, rec.memory_limit),
+                _styled(w.monthly_savings) if first else "",
+                end_section=i == len(w.containers) - 1,
+            )
+
