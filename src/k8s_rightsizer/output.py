@@ -72,3 +72,29 @@ def render_table(report: Report, console: Console) -> None:
                 end_section=i == len(w.containers) - 1,
             )
 
+    if report.workloads:
+        console.print(table)
+    else:
+        console.print("No recommendations matched the filters.")
+    if report.skipped:
+        console.print(f"\nSkipped {len(report.skipped)} container(s):", style="yellow")
+        for r in report.skipped:
+            u = r.usage
+            ref = workload_ref(u.namespace, u.kind, u.workload)
+            console.print(f"  {ref} ({u.container}): {r.skip_reason}", markup=False)
+
+
+def _styled(usd: float) -> str:
+    return f"[{'green' if usd >= 0 else 'red'}]{money(usd)}[/]"
+
+
+def _resources(r: Resources | None) -> dict | None:
+    if r is None:
+        return None
+    return {
+        "cpu_request_millicores": r.cpu_request,
+        "cpu_limit_millicores": r.cpu_limit,
+        "memory_request_bytes": r.memory_request,
+        "memory_limit_bytes": r.memory_limit,
+    }
+
