@@ -98,3 +98,51 @@ def _resources(r: Resources | None) -> dict | None:
         "memory_limit_bytes": r.memory_limit,
     }
 
+
+def to_json(report: Report) -> str:
+    doc = {
+        "evaluated_at": datetime.fromtimestamp(report.evaluated_at, UTC).isoformat(),
+        "window": report.window,
+        "policy": asdict(report.policy),
+        "pricing": {
+            "usd_per_vcpu_hour": report.pricing.cpu_hour,
+            "usd_per_gib_hour": report.pricing.memory_hour,
+            "hours_per_month": HOURS_PER_MONTH,
+        },
+        "total_monthly_savings_usd": round(report.monthly_savings, 2),
+        "workloads": [
+            {
+                "namespace": w.namespace,
+                "kind": w.kind,
+                "name": w.name,
+                "monthly_savings_usd": round(w.monthly_savings, 2),
+                "containers": [
+                    {
+                        "name": r.usage.container,
+                        "replicas": r.usage.replicas,
+                        "usage": {
+                            "cpu_p95_cores": r.usage.cpu_p95,
+                            "memory_max_bytes": r.usage.memory_max,
+                        },
+                        "current": _resources(r.current),
+                        "recommended": _resources(r.recommended),
+                        "monthly_savings_usd": round(r.monthly_savings, 2),
+                    }
+                    for r in w.containers
+                ],
+            }
+            for w in report.workloads
+        ],
+        "skipped": [
+            {
+                "namespace": r.usage.namespace,
+                "kind": r.usage.kind,
+                "name": r.usage.workload,
+                "container": r.usage.container,
+                "reason": r.skip_reason,
+            }
+            for r in report.skipped
+        ],
+    }
+    return json.dumps(doc, indent=2)
+
