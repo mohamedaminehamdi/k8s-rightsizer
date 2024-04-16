@@ -180,3 +180,13 @@ def to_patches(report: Report) -> str:
                 resources["limits"] = limits
             containers.append({"name": r.usage.container, "resources": resources})
 
+        patch = {"spec": {"template": {"spec": {"containers": containers}}}}
+        header = (
+            f"# {w.namespace}/{w.name}: {money(w.monthly_savings)}/month\n"
+            f"# kubectl -n {w.namespace} patch {w.kind.lower()} {w.name} "
+            "--type=strategic --patch-file=<this document>\n"
+        )
+        docs.append(header + yaml.safe_dump(patch, sort_keys=False))
+    if not docs:
+        notes.append("# no patchable recommendations")
+    return "\n".join(notes) + ("\n" if notes else "") + "---\n".join(docs)
