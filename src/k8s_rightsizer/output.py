@@ -146,3 +146,47 @@ def to_json(report: Report) -> str:
     }
     return json.dumps(doc, indent=2)
 
+
+def to_patches(report: Report) -> str:
+    """One YAML document per workload, ready for `kubectl patch --type=strategic`.
+
+    Containers are merged by name. A limit the policy drops (e.g. an existing CPU
+    limit) is emitted as `null`, which deletes it under strategic-merge semantics.
+    """
+    docs, notes = [], []
+    for w in report.workloads:
+        if w.kind not in PATCHABLE:
+            notes.append(f"# not patchable ({w.kind}): {w.namespace}/{w.name}")
+            continue
+        containers = []
+        for r in w.containers:
+            cur, rec = r.current, r.recommended
+            limits = {}
+            for res, fmt, new, old in (
+                ("cpu", fmt_cpu, rec.cpu_limit, cur.cpu_limit),
+                ("memory", fmt_memory, rec.memory_limit, cur.memory_limit),
+            ):
+                if new is not None:
+                    limits[res] = fmt(new)
+                elif old is not None:
+                    limits[res] = None
+            resources = {
+                "requests": {
+                    "cpu": fmt_cpu(rec.cpu_request),
+                    "memory": fmt_memory(rec.memory_request),
+                }
+            }
+            if limits:
+                resources["limits"] = limits
+            containers.append({"name": r.usage.container, "resources": resources})
+
+        patch = {"spec": {"template": {"spec": {"containers": containers}}}}
+        header = (
+            f"# {w.namespace}/{w.name}: {money(w.monthly_savings)}/month\n"
+            f"# kubectl -n {w.namespace} patch {w.kind.lower()} {w.name} "
+            "--type=strategic --patch-file=<this document>\n"
+        )
+        docs.append(header + yaml.safe_dump(patch, sort_keys=False))
+    if not docs:
+        notes.append("# no patchable recommendations")
+    return "\n".join(notes) + ("\n" if notes else "") + "---\n".join(docs)
