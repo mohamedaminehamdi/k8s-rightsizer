@@ -51,3 +51,18 @@ class Prometheus:
                 "is --prometheus-url pointing at the Prometheus API?"
             ) from None
 
+        if body.get("status") != "success":
+            raise PrometheusError(
+                f"query failed (HTTP {resp.status_code}): "
+                f"{body.get('errorType', 'error')}: {body.get('error', 'unknown error')}\n"
+                f"  query: {promql}"
+            )
+        data = body.get("data", {})
+        if data.get("resultType") != "vector":
+            raise PrometheusError(f"expected a vector result, got {data.get('resultType')!r}")
+
+        samples = [(s["metric"], float(s["value"][1])) for s in data["result"]]
+        return [(labels, value) for labels, value in samples if math.isfinite(value)]
+
+    def close(self) -> None:
+        self._client.close()
