@@ -45,3 +45,51 @@ def ceil_to(value: float, step: int) -> int:
     return math.ceil(round(value / step, 6)) * step
 
 
+def fmt_cpu(millicores: float | None) -> str:
+    return "-" if millicores is None else f"{millicores:.0f}m"
+
+
+def fmt_memory(num_bytes: float | None) -> str:
+    return "-" if num_bytes is None else f"{num_bytes / MiB:.0f}Mi"
+
+
+@dataclass(frozen=True)
+class Policy:
+    cpu_headroom: float = 1.15  # request = p95 * headroom
+    memory_headroom: float = 1.2  # request = max * headroom
+    cpu_min: float = 0.010  # cores
+    memory_min: float = 32 * MiB  # bytes
+    cpu_limit_ratio: float = 0.0  # limit = request * ratio; 0 means no limit
+    memory_limit_ratio: float = 1.0
+    min_hours: float = 24.0  # skip containers with less history than this
+
+
+@dataclass(frozen=True)
+class Pricing:
+    # Defaults approximate the per-vCPU / per-GiB split of AWS m5 on-demand
+    # pricing in us-east-1. Override them with your own blended rates.
+    cpu_hour: float = 0.031611  # USD per vCPU-hour
+    memory_hour: float = 0.004237  # USD per GiB-hour
+
+    def monthly(self, r: Resources) -> float:
+        """Monthly cost of the *requests* of one container instance (unset counts as zero)."""
+        cpu = (r.cpu_request or 0) / 1000 * self.cpu_hour
+        memory = (r.memory_request or 0) / GiB * self.memory_hour
+        return (cpu + memory) * HOURS_PER_MONTH
+
+
+@dataclass(frozen=True)
+class Resources:
+    cpu_request: int | None = None  # millicores
+    cpu_limit: int | None = None
+    memory_request: int | None = None  # bytes
+    memory_limit: int | None = None
+
+    @classmethod
+    def current(cls, u: ContainerUsage) -> Resources:
+        def m(cores: float | None) -> int | None:
+            return None if cores is None else round(cores * 1000)
+
+        def b(num_bytes: float | None) -> int | None:
+            return None if num_bytes is None else round(num_bytes)
+
