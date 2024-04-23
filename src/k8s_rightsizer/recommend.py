@@ -93,3 +93,27 @@ class Resources:
         def b(num_bytes: float | None) -> int | None:
             return None if num_bytes is None else round(num_bytes)
 
+        return cls(m(u.cpu_request), m(u.cpu_limit), b(u.memory_request), b(u.memory_limit))
+
+
+@dataclass(frozen=True)
+class Recommendation:
+    usage: ContainerUsage
+    current: Resources
+    recommended: Resources | None = None  # None when skipped
+    monthly_savings: float = 0.0  # USD across all replicas; negative = costs more
+    skip_reason: str | None = None
+
+
+def skip_reason(u: ContainerUsage, policy: Policy, now: float) -> str | None:
+    if u.cpu_p95 is None:
+        return "no CPU usage samples in the window"
+    if u.memory_max is None or u.first_seen is None:
+        return "no memory usage samples in the window"
+    if not u.replicas:
+        return "no running pods (deleted or scaled to zero?)"
+    hours = (now - u.first_seen) / 3600
+    if hours < policy.min_hours:
+        return f"only {hours:.1f}h of usage data (need {policy.min_hours:g}h)"
+    return None
+
