@@ -117,3 +117,25 @@ def skip_reason(u: ContainerUsage, policy: Policy, now: float) -> str | None:
         return f"only {hours:.1f}h of usage data (need {policy.min_hours:g}h)"
     return None
 
+
+def _limit(request: int, ratio: float, step: int) -> int | None:
+    return ceil_to(request * ratio, step) if ratio else None
+
+
+def recommend(u: ContainerUsage, policy: Policy, pricing: Pricing, now: float) -> Recommendation:
+    current = Resources.current(u)
+    if reason := skip_reason(u, policy, now):
+        return Recommendation(u, current, skip_reason=reason)
+
+    cpu = ceil_to(max(u.cpu_p95 * policy.cpu_headroom, policy.cpu_min) * 1000, CPU_STEP)
+    memory = ceil_to(max(u.memory_max * policy.memory_headroom, policy.memory_min), MiB)
+    rec = Resources(
+        cpu_request=cpu,
+        cpu_limit=_limit(cpu, policy.cpu_limit_ratio, CPU_STEP),
+        memory_request=memory,
+        memory_limit=_limit(memory, policy.memory_limit_ratio, MiB),
+    )
+    savings = (pricing.monthly(current) - pricing.monthly(rec)) * u.replicas
+    return Recommendation(u, current, rec, savings)
+
+
