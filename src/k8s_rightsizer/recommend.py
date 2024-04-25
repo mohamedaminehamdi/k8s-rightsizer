@@ -139,3 +139,28 @@ def recommend(u: ContainerUsage, policy: Policy, pricing: Pricing, now: float) -
     return Recommendation(u, current, rec, savings)
 
 
+@dataclass(frozen=True)
+class WorkloadReport:
+    namespace: str
+    kind: str
+    name: str
+    containers: list[Recommendation]
+
+    @property
+    def monthly_savings(self) -> float:
+        return sum(c.monthly_savings for c in self.containers)
+
+
+@dataclass(frozen=True)
+class Report:
+    window: str
+    evaluated_at: float
+    policy: Policy
+    pricing: Pricing
+    workloads: list[WorkloadReport]  # sorted by savings, largest first
+    skipped: list[Recommendation]
+
+    @property
+    def monthly_savings(self) -> float:
+        return sum(w.monthly_savings for w in self.workloads)
+
