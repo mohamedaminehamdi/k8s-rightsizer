@@ -164,3 +164,25 @@ class Report:
     def monthly_savings(self) -> float:
         return sum(w.monthly_savings for w in self.workloads)
 
+
+def build_report(
+    usages: list[ContainerUsage],
+    *,
+    window: str,
+    now: float,
+    policy: Policy,
+    pricing: Pricing,
+    min_savings: float | None = None,
+) -> Report:
+    recs = [recommend(u, policy, pricing, now) for u in usages]
+    groups: dict[tuple[str, str, str], list[Recommendation]] = {}
+    for r in recs:
+        if r.recommended:
+            key = (r.usage.namespace, r.usage.kind, r.usage.workload)
+            groups.setdefault(key, []).append(r)
+    workloads = [WorkloadReport(*key, containers) for key, containers in groups.items()]
+    if min_savings is not None:
+        workloads = [w for w in workloads if w.monthly_savings >= min_savings]
+    workloads.sort(key=lambda w: w.monthly_savings, reverse=True)
+    skipped = [r for r in recs if r.skip_reason]
+    return Report(window, now, policy, pricing, workloads, skipped)
