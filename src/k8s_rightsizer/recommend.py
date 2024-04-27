@@ -117,3 +117,72 @@ def skip_reason(u: ContainerUsage, policy: Policy, now: float) -> str | None:
         return f"only {hours:.1f}h of usage data (need {policy.min_hours:g}h)"
     return None
 
+
+def _limit(request: int, ratio: float, step: int) -> int | None:
+    return ceil_to(request * ratio, step) if ratio else None
+
+
+def recommend(u: ContainerUsage, policy: Policy, pricing: Pricing, now: float) -> Recommendation:
+    current = Resources.current(u)
+    if reason := skip_reason(u, policy, now):
+        return Recommendation(u, current, skip_reason=reason)
+
+    cpu = ceil_to(max(u.cpu_p95 * policy.cpu_headroom, policy.cpu_min) * 1000, CPU_STEP)
+    memory = ceil_to(max(u.memory_max * policy.memory_headroom, policy.memory_min), MiB)
+    rec = Resources(
+        cpu_request=cpu,
+        cpu_limit=_limit(cpu, policy.cpu_limit_ratio, CPU_STEP),
+        memory_request=memory,
+        memory_limit=_limit(memory, policy.memory_limit_ratio, MiB),
+    )
+    savings = (pricing.monthly(current) - pricing.monthly(rec)) * u.replicas
+    return Recommendation(u, current, rec, savings)
+
+
+@dataclass(frozen=True)
+class WorkloadReport:
+    namespace: str
+    kind: str
+    name: str
+    containers: list[Recommendation]
+
+    @property
+    def monthly_savings(self) -> float:
+        return sum(c.monthly_savings for c in self.containers)
+
+
+@dataclass(frozen=True)
+class Report:
+    window: str
+    evaluated_at: float
+    policy: Policy
+    pricing: Pricing
+    workloads: list[WorkloadReport]  # sorted by savings, largest first
+    skipped: list[Recommendation]
+
+    @property
+    def monthly_savings(self) -> float:
+        return sum(w.monthly_savings for w in self.workloads)
+
+
+def build_report(
+    usages: list[ContainerUsage],
+    *,
+    window: str,
+    now: float,
+    policy: Policy,
+    pricing: Pricing,
+    min_savings: float | None = None,
+) -> Report:
+    recs = [recommend(u, policy, pricing, now) for u in usages]
+    groups: dict[tuple[str, str, str], list[Recommendation]] = {}
+    for r in recs:
+        if r.recommended:
+            key = (r.usage.namespace, r.usage.kind, r.usage.workload)
+            groups.setdefault(key, []).append(r)
+    workloads = [WorkloadReport(*key, containers) for key, containers in groups.items()]
+    if min_savings is not None:
+        workloads = [w for w in workloads if w.monthly_savings >= min_savings]
+    workloads.sort(key=lambda w: w.monthly_savings, reverse=True)
+    skipped = [r for r in recs if r.skip_reason]
+    return Report(window, now, policy, pricing, workloads, skipped)
