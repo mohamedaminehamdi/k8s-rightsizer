@@ -43,3 +43,33 @@ def vector(samples) -> dict:
     return {"status": "success", "data": {"resultType": "vector", "result": result}}
 
 
+def usage(container="app", workload="web", replicas=1, kind="Deployment", **kw):
+    """A ContainerUsage with sensible defaults (7 days of data, 100m / 200Mi peak)."""
+    defaults = {"cpu_p95": 0.1, "memory_max": 200 * MiB, "first_seen": NOW - 7 * DAY}
+    u = ContainerUsage("shop", kind, workload, container, **{**defaults, **kw})
+    u.live_pods.update(f"{workload}-{i}" for i in range(replicas))
+    return u
+
+
+def make_cluster() -> dict[str, list]:
+    web1 = {"namespace": "shop", "pod": "web-7d9c4-abcde"}
+    web2 = {"namespace": "shop", "pod": "web-7d9c4-fghij"}
+    db = {"namespace": "shop", "pod": "db-0"}
+    debug = {"namespace": "shop", "pod": "debug"}
+    old = {"namespace": "shop", "pod": "old-5f6b7-zzzzz"}
+
+    # pod, container, cpu p95 (cores), memory max (bytes), first seen, memory now (None = gone)
+    usage = [
+        (web1, "app", 0.08, 200 * MiB, NOW - 7 * DAY, 150 * MiB),
+        (web2, "app", 0.10, 180 * MiB, NOW - DAY, 150 * MiB),
+        (web1, "proxy", 0.002, 10 * MiB, NOW - 7 * DAY, 8 * MiB),
+        (web2, "proxy", 0.002, 12 * MiB, NOW - DAY, 8 * MiB),
+        (db, "postgres", 0.9, 3 * GiB, NOW - 7 * DAY, 2 * GiB),
+        (debug, "shell", 0.05, 50 * MiB, NOW - 2 * HOUR, 20 * MiB),
+        (old, "app", 0.2, 100 * MiB, NOW - 7 * DAY, None),
+    ]
+    data = {
+        key: [({**pod, "container": ctr}, v[i]) for pod, ctr, *v in usage if v[i] is not None]
+        for i, key in enumerate(("cpu_p95", "memory_max", "first_seen", "live"))
+    }
+
