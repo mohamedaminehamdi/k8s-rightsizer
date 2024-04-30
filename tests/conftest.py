@@ -73,3 +73,39 @@ def make_cluster() -> dict[str, list]:
         for i, key in enumerate(("cpu_p95", "memory_max", "first_seen", "live"))
     }
 
+    def res(pod, container, resource, value):
+        return ({**pod, "container": container, "resource": resource}, value)
+
+    def owner(labels, kind, name):
+        return ({**labels, "owner_kind": kind, "owner_name": name}, 1)
+
+    rs = {"namespace": "shop"}
+    return {
+        **data,
+        "requests": [
+            res(web1, "app", "cpu", 0.5),
+            res(web1, "app", "memory", 512 * MiB),
+            res(web2, "app", "cpu", 0.5),
+            res(web2, "app", "memory", 512 * MiB),
+            res(db, "postgres", "cpu", 0.25),
+            res(db, "postgres", "memory", 2 * GiB),
+        ],
+        "limits": [
+            res(web1, "app", "cpu", 1.0),
+            res(web1, "app", "memory", 1 * GiB),
+            res(web2, "app", "cpu", 1.0),
+            res(web2, "app", "memory", 1 * GiB),
+        ],
+        "pod_owners": [
+            owner(web1, "ReplicaSet", "web-7d9c4"),
+            owner(web2, "ReplicaSet", "web-7d9c4"),
+            owner(db, "StatefulSet", "db"),
+            owner(old, "ReplicaSet", "old-5f6b7"),
+        ],
+        "replicaset_owners": [
+            owner({**rs, "replicaset": "web-7d9c4"}, "Deployment", "web"),
+            owner({**rs, "replicaset": "old-5f6b7"}, "Deployment", "old"),
+        ],
+        "pod_labels": [(web1, 1), (web2, 1)],
+    }
+
