@@ -109,3 +109,9 @@ def make_cluster() -> dict[str, list]:
         "pod_labels": [(web1, 1), (web2, 1)],
     }
 
+
+@pytest.fixture
+def cluster() -> dict[str, list]:
+    """Mutable canned results; tests may edit them before querying."""
+    return make_cluster()
+
