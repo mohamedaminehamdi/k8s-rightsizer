@@ -68,3 +68,18 @@ def test_policy_flags_reach_recommendations(run, prometheus):
     assert app["memory_request_bytes"] == 1024**3
     assert {s["name"] for s in doc["skipped"]} == {"old"}  # debug now has enough data
 
+
+def test_unreachable_prometheus(run):
+    with respx.mock:
+        respx.post(f"{PROM_URL}/api/v1/query").mock(side_effect=httpx.ConnectError("refused"))
+        result = run()
+    assert result.exit_code == 1
+    assert f"Error: cannot reach Prometheus at {PROM_URL}" in result.stderr
+
+
+def test_missing_metrics(run, prometheus, cluster):
+    cluster["pod_owners"] = []
+    result = run()
+    assert result.exit_code == 1
+    assert "kube-state-metrics is required" in result.stderr
+
