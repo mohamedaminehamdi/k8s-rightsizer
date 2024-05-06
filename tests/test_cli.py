@@ -83,3 +83,20 @@ def test_missing_metrics(run, prometheus, cluster):
     assert result.exit_code == 1
     assert "kube-state-metrics is required" in result.stderr
 
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--window", "1h30m"], "invalid duration"),
+        (["--window", "12h"], "longer than the 12h window"),
+        (["-n", "Bad_NS"], "invalid namespace"),
+        (["-l", "app in (a,b)"], "unsupported selector"),
+        (["--memory-min", "lots"], "invalid quantity"),
+        (["--cpu-limit-ratio", "0.5"], "must be 0 (no limit) or >= 1"),
+        (["--cpu-headroom", "0.8"], "0.8 is not in the range x>=1"),
+    ],
+)
+def test_bad_arguments(run, args, message):
+    result = run(*args)
+    assert result.exit_code == 2
+    assert message in result.stderr
