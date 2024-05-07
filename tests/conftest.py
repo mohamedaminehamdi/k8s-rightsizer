@@ -115,3 +115,23 @@ def cluster() -> dict[str, list]:
     """Mutable canned results; tests may edit them before querying."""
     return make_cluster()
 
+
+@pytest.fixture
+def prometheus(cluster):
+    """respx router answering /api/v1/query from `cluster`; inspect `.calls` for sent queries."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        promql = parse_qs(request.content.decode())["query"][0]
+        key = next(key for needle, key in QUERY_KEYS if needle in promql)
+        return httpx.Response(200, json=vector(cluster.get(key, [])))
+
+    with respx.mock(base_url=PROM_URL, assert_all_called=False) as router:
+        router.post("/api/v1/query").mock(side_effect=answer)
+        yield router
+
+
+@pytest.fixture
+def prom(prometheus):
+    client = Prometheus(PROM_URL)
+    yield client
+    client.close()
