@@ -1,0 +1,37 @@
+from urllib.parse import parse_qs
+
+import pytest
+from conftest import DAY, NOW, MiB
+
+from k8s_rightsizer.collect import (
+    MissingMetricsError,
+    build_queries,
+    collect,
+    parse_duration,
+    selector_matchers,
+    validate_namespace,
+)
+
+
+def sent_queries(router) -> list[str]:
+    return [parse_qs(call.request.content.decode())["query"][0] for call in router.calls]
+
+
+def by_key(usages):
+    return {(u.kind, u.workload, u.container): u for u in usages}
+
+
+def test_build_queries_uses_window_and_step():
+    q = build_queries("3d")
+    assert q["cpu_p95"] == (
+        "quantile_over_time(0.95, max by (namespace, pod, container) "
+        '(rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m]))[3d:5m])'
+    )
+    assert q["memory_max"] == (
+        "max by (namespace, pod, container) (max_over_time("
+        'container_memory_working_set_bytes{container!="", container!="POD"}[3d]))'
+    )
+    assert 'kube_pod_container_resource_requests{resource=~"cpu|memory"}' in q["requests"]
+    assert 'kube_pod_owner{owner_is_controller="true"}[3d]' in q["pod_owners"]
+    assert "pod_labels" not in q
+
