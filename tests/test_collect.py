@@ -35,3 +35,22 @@ def test_build_queries_uses_window_and_step():
     assert 'kube_pod_owner{owner_is_controller="true"}[3d]' in q["pod_owners"]
     assert "pod_labels" not in q
 
+
+def test_build_queries_scopes_every_query_to_namespaces():
+    q = build_queries("7d", namespaces=["shop", "payments"], selector=['label_app="web"'])
+    assert set(q) >= {"pod_labels", "cpu_p95", "replicaset_owners"}
+    for promql in q.values():
+        assert 'namespace=~"shop|payments"' in promql
+    assert '{label_app="web", namespace=~"shop|payments"}' in q["pod_labels"]
+
+
+def test_selector_matchers():
+    assert selector_matchers("app.kubernetes.io/name=web, tier!=cache,env==prod") == [
+        'label_app_kubernetes_io_name="web"',
+        'label_tier!="cache"',
+        'label_env="prod"',
+    ]
+    for bad in ("app in (a,b)", "app", 'app="web"'):
+        with pytest.raises(ValueError, match="unsupported selector"):
+            selector_matchers(bad)
+
