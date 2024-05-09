@@ -54,3 +54,22 @@ def test_selector_matchers():
         with pytest.raises(ValueError, match="unsupported selector"):
             selector_matchers(bad)
 
+
+def test_validate_namespace_rejects_promql_injection():
+    assert validate_namespace("kube-system") == "kube-system"
+    for bad in ("Shop", 'a"}', "a|b", "-x", "x" * 64):
+        with pytest.raises(ValueError):
+            validate_namespace(bad)
+
+
+def test_parse_duration():
+    assert parse_duration("90m") == 5400
+    assert parse_duration("7d") == 7 * DAY
+    assert parse_duration("2w") == 14 * DAY
+    with pytest.raises(ValueError):
+        parse_duration("1h30m")
+
+
+def test_collect_aggregates_pods_into_workloads(prom, prometheus):
+    usages = by_key(collect(prom, "7d", NOW))
+
