@@ -73,3 +73,26 @@ def test_parse_duration():
 def test_collect_aggregates_pods_into_workloads(prom, prometheus):
     usages = by_key(collect(prom, "7d", NOW))
 
+    web = usages[("Deployment", "web", "app")]  # resolved via ReplicaSet web-7d9c4
+    assert web.namespace == "shop"
+    assert web.cpu_p95 == 0.10  # max of the per-pod p95s
+    assert web.memory_max == 200 * MiB
+    assert web.first_seen == NOW - 7 * DAY  # oldest pod
+    assert web.replicas == 2
+    assert (web.cpu_request, web.memory_request) == (0.5, 512 * MiB)
+    assert (web.cpu_limit, web.memory_limit) == (1.0, 1024 * MiB)
+
+    proxy = usages[("Deployment", "web", "proxy")]
+    assert proxy.cpu_request is None and proxy.memory_limit is None
+
+    assert usages[("StatefulSet", "db", "postgres")].replicas == 1
+    assert usages[("Pod", "debug", "shell")].replicas == 1  # no owner -> bare pod
+    assert usages[("Deployment", "old", "app")].replicas == 0  # no current samples
+    assert len(usages) == 5
+
+    queries = sent_queries(prometheus)
+    assert len(queries) == 8
+    assert all(
+        float(parse_qs(c.request.content.decode())["time"][0]) == NOW for c in prometheus.calls
+    )
+
