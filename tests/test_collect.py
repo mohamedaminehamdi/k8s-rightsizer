@@ -96,3 +96,28 @@ def test_collect_aggregates_pods_into_workloads(prom, prometheus):
         float(parse_qs(c.request.content.decode())["time"][0]) == NOW for c in prometheus.calls
     )
 
+
+def test_collect_filters_by_selector(prom, prometheus):
+    usages = collect(prom, "7d", NOW, selector=['label_app="web"'])
+    assert {(u.workload, u.container) for u in usages} == {("web", "app"), ("web", "proxy")}
+    assert any("kube_pod_labels{label_app=" in q for q in sent_queries(prometheus))
+
+
+def test_collect_reports_selector_without_matches(prom, cluster):
+    cluster["pod_labels"] = []
+    with pytest.raises(MissingMetricsError, match="metric-labels-allowlist"):
+        collect(prom, "7d", NOW, selector=['label_app="nope"'])
+
+
+def test_collect_reports_missing_cadvisor_metrics(prom, cluster):
+    cluster["cpu_p95"] = cluster["memory_max"] = []
+    with pytest.raises(
+        MissingMetricsError, match=r"no container usage metrics .* namespace\(s\) shop"
+    ):
+        collect(prom, "7d", NOW, namespaces=["shop"])
+
+
+def test_collect_reports_missing_kube_state_metrics(prom, cluster):
+    cluster["pod_owners"] = []
+    with pytest.raises(MissingMetricsError, match="kube-state-metrics is required"):
+        collect(prom, "7d", NOW)
