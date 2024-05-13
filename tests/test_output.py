@@ -23,3 +23,30 @@ def report():
     ]  # fmt: skip
     return build_report(usages, window="7d", now=NOW, policy=Policy(), pricing=Pricing())
 
+
+def test_money():
+    assert money(1234.5) == "$1,234.50"
+    assert money(-3.2) == "-$3.20"
+
+
+def test_table(report):
+    buf = io.StringIO()
+    render_table(report, Console(file=buf, width=200))
+    out = buf.getvalue()
+    assert "shop/deploy/web" in out and "shop/sts/db" in out and "shop/pod/debug" in out
+    assert "500m → 115m" in out
+    assert "512Mi → 240Mi" in out
+    assert "1024Mi → 240Mi" in out  # memory limit
+    assert "- → 10m" in out and "- → 32Mi" in out  # proxy had nothing set: floors
+    assert "Total" in out and money(report.monthly_savings) in out
+    assert money(report.workloads[0].monthly_savings) in out
+    assert "Skipped 1 container(s)" in out
+    assert "shop/deploy/batch (app): only 2.0h of usage data (need 24h)" in out
+
+
+def test_table_without_results():
+    empty = build_report([], window="7d", now=NOW, policy=Policy(), pricing=Pricing())
+    buf = io.StringIO()
+    render_table(empty, Console(file=buf, width=120))
+    assert "No recommendations" in buf.getvalue()
+
