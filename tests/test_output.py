@@ -50,3 +50,60 @@ def test_table_without_results():
     render_table(empty, Console(file=buf, width=120))
     assert "No recommendations" in buf.getvalue()
 
+
+def test_json(report):
+    doc = json.loads(to_json(report))
+    assert doc["window"] == "7d"
+    assert doc["evaluated_at"] == "2024-12-24T00:26:40+00:00"
+    assert doc["pricing"]["usd_per_vcpu_hour"] == 0.031611
+    assert doc["policy"]["cpu_headroom"] == 1.15
+    assert doc["total_monthly_savings_usd"] == round(report.monthly_savings, 2)
+    assert [w["name"] for w in doc["workloads"]] == ["debug", "web", "db"]
+
+    web = next(w for w in doc["workloads"] if w["name"] == "web")
+    app = web["containers"][0]
+    assert app["replicas"] == 2
+    assert app["usage"] == {"cpu_p95_cores": 0.1, "memory_max_bytes": 200 * MiB}
+    assert app["current"]["cpu_limit_millicores"] == 1000
+    assert app["recommended"] == {
+        "cpu_request_millicores": 115,
+        "cpu_limit_millicores": None,
+        "memory_request_bytes": 240 * MiB,
+        "memory_limit_bytes": 240 * MiB,
+    }
+    assert web["monthly_savings_usd"] == pytest.approx(
+        sum(c["monthly_savings_usd"] for c in web["containers"]), abs=0.011
+    )
+    assert doc["skipped"] == [
+        {
+            "namespace": "shop",
+            "kind": "Deployment",
+            "name": "batch",
+            "container": "app",
+            "reason": "only 2.0h of usage data (need 24h)",
+        }
+    ]
+
+
+def test_patches(report):
+    text = to_patches(report)
+    assert text.startswith("# not patchable (Pod): shop/debug\n")
+    assert "# kubectl -n shop patch deployment web --type=strategic" in text
+    assert "# kubectl -n shop patch statefulset db --type=strategic" in text
+
+    docs = list(yaml.safe_load_all(text))
+    assert len(docs) == 2
+    containers = {
+        c["name"]: c["resources"] for d in docs for c in d["spec"]["template"]["spec"]["containers"]
+    }
+    # Existing CPU limit is removed (null) because the default policy sets none.
+    assert containers["app"] == {
+        "requests": {"cpu": "115m", "memory": "240Mi"},
+        "limits": {"cpu": None, "memory": "240Mi"},
+    }
+    assert containers["proxy"] == {
+        "requests": {"cpu": "10m", "memory": "32Mi"},
+        "limits": {"memory": "32Mi"},
+    }
+    assert containers["postgres"]["requests"] == {"cpu": "1035m", "memory": "3687Mi"}
+
