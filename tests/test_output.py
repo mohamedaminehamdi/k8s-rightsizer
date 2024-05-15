@@ -107,3 +107,17 @@ def test_patches(report):
     }
     assert containers["postgres"]["requests"] == {"cpu": "1035m", "memory": "3687Mi"}
 
+
+def test_patches_with_cpu_limit_and_no_memory_limit():
+    usages = [usage("app", "web", memory_limit=GiB)]
+    policy = Policy(cpu_limit_ratio=2, memory_limit_ratio=0)
+    custom = build_report(usages, window="7d", now=NOW, policy=policy, pricing=Pricing())
+    (doc,) = yaml.safe_load_all(to_patches(custom))
+    resources = doc["spec"]["template"]["spec"]["containers"][0]["resources"]
+    assert resources["limits"] == {"cpu": "230m", "memory": None}
+
+
+def test_patches_when_nothing_is_patchable():
+    only_pod = [usage("shell", "debug", kind="Pod")]
+    r = build_report(only_pod, window="7d", now=NOW, policy=Policy(), pricing=Pricing())
+    assert to_patches(r) == ("# not patchable (Pod): shop/debug\n# no patchable recommendations\n")
