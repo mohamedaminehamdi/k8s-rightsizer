@@ -40,3 +40,27 @@ def test_no_token_means_no_auth_header():
     Prometheus(PROM_URL).query("up", NOW)
     assert "Authorization" not in route.calls.last.request.headers
 
+
+@respx.mock
+def test_unreachable(client):
+    respx.post(QUERY_URL).mock(side_effect=httpx.ConnectError("connection refused"))
+    with pytest.raises(PrometheusError, match=f"cannot reach Prometheus at {PROM_URL}"):
+        client.query("up", NOW)
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [401, 403])
+def test_auth_failure(client, status):
+    respx.post(QUERY_URL).respond(status, text="denied")
+    with pytest.raises(PrometheusError, match=f"HTTP {status}.*PROMETHEUS_TOKEN"):
+        client.query("up", NOW)
+
+
+@respx.mock
+def test_query_error_is_reported_with_the_query(client):
+    respx.post(QUERY_URL).respond(
+        400, json={"status": "error", "errorType": "bad_data", "error": "parse error"}
+    )
+    with pytest.raises(PrometheusError, match=r"bad_data: parse error\n  query: rate\(x\)"):
+        client.query("rate(x)", NOW)
+
