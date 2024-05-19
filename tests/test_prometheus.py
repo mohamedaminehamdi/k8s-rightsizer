@@ -64,3 +64,18 @@ def test_query_error_is_reported_with_the_query(client):
     with pytest.raises(PrometheusError, match=r"bad_data: parse error\n  query: rate\(x\)"):
         client.query("rate(x)", NOW)
 
+
+@respx.mock
+def test_non_json_response(client):
+    respx.post(QUERY_URL).respond(200, text="<html>Grafana</html>")
+    with pytest.raises(PrometheusError, match="non-JSON response"):
+        client.query("up", NOW)
+
+
+@respx.mock
+def test_unexpected_result_type(client):
+    respx.post(QUERY_URL).respond(
+        json={"status": "success", "data": {"resultType": "matrix", "result": []}}
+    )
+    with pytest.raises(PrometheusError, match="expected a vector"):
+        client.query("up[5m]", NOW)
