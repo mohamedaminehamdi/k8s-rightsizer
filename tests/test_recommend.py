@@ -45,3 +45,22 @@ def test_default_policy_rounding():
         cpu_request=115, cpu_limit=None, memory_request=240 * MiB, memory_limit=240 * MiB
     )
 
+
+def test_floors_apply_to_tiny_usage():
+    rec = recommend(usage(cpu_p95=0.002, memory_max=10 * MiB), Policy(), PRICING, NOW).recommended
+    assert (rec.cpu_request, rec.memory_request) == (10, 32 * MiB)
+
+    custom = Policy(cpu_min=0.0501, memory_min=100e6)  # floors are rounded up too
+    rec = recommend(usage(cpu_p95=0.0, memory_max=0.0), custom, PRICING, NOW).recommended
+    assert (rec.cpu_request, rec.memory_request) == (55, 96 * MiB)
+
+
+def test_limit_ratios():
+    policy = Policy(cpu_limit_ratio=2.0, memory_limit_ratio=0)
+    rec = recommend(usage(cpu_p95=0.1), policy, PRICING, NOW).recommended
+    assert (rec.cpu_limit, rec.memory_limit) == (230, None)
+
+    policy = Policy(cpu_limit_ratio=1.5, memory_limit_ratio=1.5)
+    rec = recommend(usage(cpu_p95=0.1, memory_max=200 * MiB), policy, PRICING, NOW).recommended
+    assert (rec.cpu_limit, rec.memory_limit) == (175, 360 * MiB)  # 172.5m -> 175m
+
