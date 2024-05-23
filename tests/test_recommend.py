@@ -64,3 +64,23 @@ def test_limit_ratios():
     rec = recommend(usage(cpu_p95=0.1, memory_max=200 * MiB), policy, PRICING, NOW).recommended
     assert (rec.cpu_limit, rec.memory_limit) == (175, 360 * MiB)  # 172.5m -> 175m
 
+
+@pytest.mark.parametrize(
+    ("kw", "reason"),
+    [
+        ({"cpu_p95": None}, "no CPU usage samples"),
+        ({"memory_max": None}, "no memory usage samples"),
+        ({"replicas": 0}, "no running pods"),
+        ({"first_seen": NOW - 2 * HOUR}, "only 2.0h of usage data (need 24h)"),
+    ],
+)
+def test_skip_reasons(kw, reason):
+    rec = recommend(usage(**kw), Policy(), PRICING, NOW)
+    assert rec.recommended is None
+    assert reason in rec.skip_reason
+
+
+def test_min_hours_is_configurable():
+    u = usage(first_seen=NOW - 2 * HOUR)
+    assert recommend(u, Policy(min_hours=1), PRICING, NOW).recommended is not None
+
