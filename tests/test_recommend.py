@@ -84,3 +84,43 @@ def test_min_hours_is_configurable():
     u = usage(first_seen=NOW - 2 * HOUR)
     assert recommend(u, Policy(min_hours=1), PRICING, NOW).recommended is not None
 
+
+def test_pricing_monthly():
+    r = Resources(cpu_request=500, memory_request=2 * GiB)
+    assert PRICING.monthly(r) == pytest.approx((0.5 * 0.04 + 2 * 0.005) * HOURS_PER_MONTH)
+    assert PRICING.monthly(Resources()) == 0
+
+
+def test_savings_scale_with_replicas():
+    u = usage(cpu_p95=0.1, memory_max=200 * MiB, replicas=3, cpu_request=0.5,
+              memory_request=512 * MiB)  # fmt: skip
+    rec = recommend(u, Policy(), PRICING, NOW)
+    per_pod = ((500 - 115) / 1000 * 0.04 + (512 - 240) / 1024 * 0.005) * HOURS_PER_MONTH
+    assert rec.monthly_savings == pytest.approx(3 * per_pod)
+
+
+def test_missing_requests_cost_money():
+    rec = recommend(usage(cpu_p95=0.1, memory_max=200 * MiB), Policy(), PRICING, NOW)
+    assert rec.monthly_savings == pytest.approx(-PRICING.monthly(rec.recommended))
+
+
+def test_build_report_groups_sorts_and_filters():
+    usages = [
+        usage("app", "web", replicas=2, cpu_request=1.0, memory_request=GiB),
+        usage("proxy", "web", replicas=2),  # costs a little more
+        usage("api", "small", cpu_request=0.15, memory_request=256 * MiB),
+        usage("shell", "debug", first_seen=NOW - HOUR),  # skipped
+    ]
+    report = build_report(usages, window="7d", now=NOW, policy=Policy(), pricing=PRICING)
+    assert [w.name for w in report.workloads] == ["web", "small"]
+    web = report.workloads[0]
+    assert [c.usage.container for c in web.containers] == ["app", "proxy"]
+    assert web.monthly_savings == pytest.approx(sum(c.monthly_savings for c in web.containers))
+    assert report.monthly_savings == pytest.approx(sum(w.monthly_savings for w in report.workloads))
+    assert [r.usage.workload for r in report.skipped] == ["debug"]
+
+    filtered = build_report(
+        usages, window="7d", now=NOW, policy=Policy(), pricing=PRICING, min_savings=5
+    )
+    assert [w.name for w in filtered.workloads] == ["web"]
+    assert len(filtered.skipped) == 1  # skipped containers are always reported
